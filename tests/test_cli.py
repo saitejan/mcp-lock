@@ -32,5 +32,13 @@ def test_lock_has_no_check_flags():
         build_parser().parse_args(["lock", "--json"])
 
 
-def test_unfinished_command_exits_with_error():
+def test_unfinished_command_exits_with_error(tmp_path, monkeypatch):
+    (tmp_path / ".mcp.json").write_text('{"mcpServers": {"a": {"command": "a"}}}')
+    monkeypatch.chdir(tmp_path)
     assert main(["lock"]) == EXIT_ERROR
+
+
+def test_config_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == EXIT_ERROR
+    assert "no MCP config found" in capsys.readouterr().err

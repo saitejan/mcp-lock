@@ -1,7 +1,9 @@
 import argparse
 import sys
+from pathlib import Path
 
 from mcp_lock import __version__
+from mcp_lock.config import ConfigError, find_config, load_servers
 
 EXIT_OK = 0
 EXIT_CHANGED = 1
@@ -33,5 +35,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        path = Path(args.config) if args.config else find_config(Path.cwd())
+        load_servers(path, args.only)
+    except ConfigError as exc:
+        print(f"mcp-lock: {exc}", file=sys.stderr)
+        return EXIT_ERROR
     print(f"mcp-lock: '{args.command}' is not available in this version", file=sys.stderr)
     return EXIT_ERROR
