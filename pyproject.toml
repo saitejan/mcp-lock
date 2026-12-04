@@ -5,7 +5,9 @@ description = "Lock the tool definitions of your MCP servers and catch changes i
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "mcp>=2.0",
+]
 
 [project.scripts]
 mcp-lock = "mcp_lock.cli:main"
