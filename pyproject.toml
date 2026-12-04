@@ -1,0 +1,26 @@
+[project]
+name = "mcp-lock"
+version = "0.0.1"
+description = "Lock the tool definitions of your MCP servers and catch changes in CI."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.0",
+]
+
+[project.scripts]
+mcp-lock = "mcp_lock.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
