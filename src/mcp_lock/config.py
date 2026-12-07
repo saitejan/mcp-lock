@@ -29,6 +29,7 @@ class Server:
     url: str | None = None
     headers: dict[str, str] = field(default_factory=dict, repr=False)
     missing_vars: list[str] = field(default_factory=list)
+    fingerprint: dict = field(default_factory=dict)
 
 
 def find_config(directory: Path) -> Path:
@@ -96,15 +97,24 @@ def parse_server(name: str, entry: object) -> Server:
     if transport == "streamable-http":
         transport = "http"
 
+    env = expand_map("env")
+    headers = expand_map("headers")
+    # Keep ${VAR} unexpanded so the lockfile is the same on every machine and holds no secrets.
+    if transport == "stdio":
+        fingerprint = {"command": command, "args": args, "env": sorted(env)}
+    else:
+        fingerprint = {"url": url, "headers": sorted(headers)}
+
     return Server(
         name=name,
         transport=transport,
         command=expand(command) if command is not None else None,
         args=[expand(a) for a in args],
-        env=expand_map("env"),
+        env=env,
         url=expand(url) if url is not None else None,
-        headers=expand_map("headers"),
+        headers=headers,
         missing_vars=sorted(set(missing)),
+        fingerprint=fingerprint,
     )
 
 
