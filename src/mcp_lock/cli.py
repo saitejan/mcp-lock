@@ -3,7 +3,15 @@ import sys
 from pathlib import Path
 
 from mcp_lock import __version__
-from mcp_lock.config import ConfigError, find_config, load_servers
+from mcp_lock.config import ConfigError, Server, find_config, load_servers
+from mcp_lock.lockfile import (
+    LOCKFILE_NAME,
+    LockfileError,
+    read_lockfile,
+    server_entry,
+    write_lockfile,
+)
+from mcp_lock.tools import FetchError, fetch_tools
 
 EXIT_OK = 0
 EXIT_CHANGED = 1
@@ -37,9 +45,46 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         path = Path(args.config) if args.config else find_config(Path.cwd())
-        load_servers(path, args.only)
-    except ConfigError as exc:
+        servers = load_servers(path, args.only)
+        if args.command == "lock":
+            return lock(path.parent / LOCKFILE_NAME, servers, keep_others=bool(args.only))
+    except (ConfigError, LockfileError) as exc:
         print(f"mcp-lock: {exc}", file=sys.stderr)
         return EXIT_ERROR
     print(f"mcp-lock: '{args.command}' is not available in this version", file=sys.stderr)
     return EXIT_ERROR
+
+
+def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
+    entries = {}
+    if lock_path.exists():
+        # read it even when we replace it, so we never overwrite a newer lockfile version
+        old = read_lockfile(lock_path)
+        if keep_others:
+            entries = old["servers"]
+
+    failed = False
+    for server in servers:
+        try:
+            tools = fetch_tools(server)
+        except FetchError as exc:
+            print(f"mcp-lock: {exc}", file=sys.stderr)
+            failed = True
+            continue
+        entries[server.name] = server_entry(server, tools)
+        print(f"{server.name}: {len(tools)} tools")
+
+    if failed:
+        print(
+            f"mcp-lock: {lock_path} not written. "
+            "Fix the servers above or leave them out with --only.",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    try:
+        write_lockfile(lock_path, entries)
+    except OSError as exc:
+        print(f"mcp-lock: cannot write {lock_path}: {exc.strerror}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"wrote {lock_path}")
+    return EXIT_OK
