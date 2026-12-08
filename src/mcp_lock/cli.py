@@ -1,9 +1,11 @@
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from mcp_lock import __version__
 from mcp_lock.config import ConfigError, Server, find_config, load_servers
+from mcp_lock.diff import compare_server, format_text
 from mcp_lock.lockfile import (
     LOCKFILE_NAME,
     LockfileError,
@@ -48,11 +50,10 @@ def main(argv: list[str] | None = None) -> int:
         servers = load_servers(path, args.only)
         if args.command == "lock":
             return lock(path.parent / LOCKFILE_NAME, servers, keep_others=bool(args.only))
+        return check(path.parent / LOCKFILE_NAME, servers, args)
     except (ConfigError, LockfileError) as exc:
         print(f"mcp-lock: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    print(f"mcp-lock: '{args.command}' is not available in this version", file=sys.stderr)
-    return EXIT_ERROR
 
 
 def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
@@ -88,3 +89,36 @@ def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
         return EXIT_ERROR
     print(f"wrote {lock_path}")
     return EXIT_OK
+
+
+def check(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> int:
+    if not lock_path.exists():
+        raise LockfileError(f"{lock_path} not found. Run 'mcp-lock lock' first.")
+    locked = read_lockfile(lock_path)["servers"]
+
+    results = []
+    for server in servers:
+        if server.name not in locked:
+            results.append({"name": server.name, "status": "added"})
+            continue
+        try:
+            tools = fetch_tools(server)
+        except FetchError as exc:
+            results.append({"name": server.name, "status": "unreachable", "error": str(exc)})
+            continue
+        results.append(
+            compare_server(server.name, locked[server.name], server_entry(server, tools))
+        )
+    if not args.only:
+        names = {server.name for server in servers}
+        results += [{"name": n, "status": "removed"} for n in sorted(locked.keys() - names)]
+
+    changed = any(r["status"] in ("added", "removed", "changed") for r in results)
+    if args.json:
+        print(json.dumps({"changed": changed, "servers": results}, indent=2, ensure_ascii=False))
+    elif results:
+        print(format_text(results))
+
+    if args.strict and any(r["status"] == "unreachable" for r in results):
+        return EXIT_ERROR
+    return EXIT_CHANGED if changed else EXIT_OK

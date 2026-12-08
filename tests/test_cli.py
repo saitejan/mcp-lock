@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from mcp_lock import __version__
-from mcp_lock.cli import EXIT_ERROR, EXIT_OK, build_parser, main
+from mcp_lock.cli import EXIT_CHANGED, EXIT_ERROR, EXIT_OK, build_parser, main
 
 TEST_SERVER = str(Path(__file__).parent / "server.py")
 
@@ -40,12 +40,6 @@ def test_lock_has_no_check_flags():
 
 def write_config(path, servers):
     path.write_text(json.dumps({"mcpServers": servers}))
-
-
-def test_unfinished_command_exits_with_error(tmp_path, monkeypatch):
-    write_config(tmp_path / ".mcp.json", {"a": {"command": "a"}})
-    monkeypatch.chdir(tmp_path)
-    assert main(["check"]) == EXIT_ERROR
 
 
 def test_lock(tmp_path, monkeypatch, capsys):
@@ -107,3 +101,97 @@ def test_config_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["check"]) == EXIT_ERROR
     assert "no MCP config found" in capsys.readouterr().err
+
+
+def locked_dir(tmp_path, monkeypatch):
+    write_config(
+        tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": [TEST_SERVER]}}
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_OK
+    return tmp_path / "mcp.lock.json"
+
+
+def edit_lockfile(lock_path, edit):
+    data = json.loads(lock_path.read_text())
+    edit(data["servers"])
+    lock_path.write_text(json.dumps(data))
+
+
+def test_check_without_lockfile(tmp_path, monkeypatch, capsys):
+    write_config(tmp_path / ".mcp.json", {})
+    monkeypatch.chdir(tmp_path)
+    assert main(["check"]) == EXIT_ERROR
+    assert "Run 'mcp-lock lock' first" in capsys.readouterr().err
+
+
+def test_check_no_change(tmp_path, monkeypatch, capsys):
+    locked_dir(tmp_path, monkeypatch)
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_OK
+    assert capsys.readouterr().out == "test: no change\n"
+
+
+def test_check_changed_description(tmp_path, monkeypatch, capsys):
+    lock_path = locked_dir(tmp_path, monkeypatch)
+    edit_lockfile(lock_path, lambda s: s["test"]["tools"][1].update(description="Old text."))
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_CHANGED
+    out = capsys.readouterr().out
+    assert "  ~ echo" in out
+    assert "      -Old text." in out
+    assert "      +Echo the text back." in out
+
+
+def test_check_added_and_removed_servers(tmp_path, monkeypatch, capsys):
+    lock_path = locked_dir(tmp_path, monkeypatch)
+    edit_lockfile(lock_path, lambda s: s.update(gone=s["test"]))
+    write_config(
+        tmp_path / ".mcp.json",
+        {
+            "test": {"command": sys.executable, "args": [TEST_SERVER]},
+            "new": {"command": "mcp-lock-no-such-command"},
+        },
+    )
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_CHANGED
+    out = capsys.readouterr().out
+    assert "new: not in the lockfile" in out
+    assert "gone: in the lockfile, not in the config" in out
+
+    assert main(["check", "--only", "test"]) == EXIT_OK
+
+
+def test_check_unreachable_fails_only_with_strict(tmp_path, monkeypatch, capsys):
+    lock_path = locked_dir(tmp_path, monkeypatch)
+    write_config(
+        tmp_path / ".mcp.json",
+        {"test": {"command": sys.executable, "args": [TEST_SERVER], "env": {"T": "${UNSET_X}"}}},
+    )
+    monkeypatch.delenv("UNSET_X", raising=False)
+    edit_lockfile(lock_path, lambda s: s["test"].update(env=["T"]))
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_OK
+    assert "warning: server 'test': environment variable(s) not set: UNSET_X" in (
+        capsys.readouterr().out
+    )
+    assert main(["check", "--strict"]) == EXIT_ERROR
+
+
+def test_check_json(tmp_path, monkeypatch, capsys):
+    lock_path = locked_dir(tmp_path, monkeypatch)
+    edit_lockfile(lock_path, lambda s: s["test"]["tools"].pop())
+    capsys.readouterr()
+    assert main(["check", "--json"]) == EXIT_CHANGED
+    report = json.loads(capsys.readouterr().out)
+    assert report["changed"] is True
+    [server] = report["servers"]
+    assert server["status"] == "changed"
+    assert server["added"] == ["ping"]
+
+
+def test_check_invalid_lockfile_entry(tmp_path, monkeypatch, capsys):
+    lock_path = locked_dir(tmp_path, monkeypatch)
+    edit_lockfile(lock_path, lambda s: s.update(test={"tools": "x"}))
+    assert main(["check"]) == EXIT_ERROR
+    assert "invalid entry in lockfile" in capsys.readouterr().err
