@@ -26,4 +26,45 @@ For each tool, the lockfile keeps the name, description, input schema, annotatio
 
 `lock --only NAME` updates only those servers. The other servers in the lockfile stay the same.
 
+### Check for changes
+
+Run `check` to compare the live servers with `mcp.lock.json`:
+
+```sh
+mcp-lock check
+```
+
+`check` also starts each server in the config. The warning above applies.
+
+`check` shows the added, removed and changed tools for each server:
+
+```text
+demo: changed
+  + ping
+  ~ add
+    inputSchema.required
+  ~ echo
+      --- locked
+      +++ live
+      @@ -1 +1 @@
+      -Echo the text.
+      +Echo the text back.
+```
+
+A changed description shows as a unified diff. A changed schema or annotation shows as a list of JSON paths. A changed start command shows the names of the changed fields, not their values.
+
+`check` does not start a server that is not in the lockfile. It reports the server as new. Run `mcp-lock lock --only NAME` to add it.
+
+If a server cannot start or does not answer, `check` shows a warning and continues. Use `--strict` to fail in this case.
+
+Use `--json` to get the result as JSON.
+
+`check` exits with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | No change |
+| 1 | Change found |
+| 2 | Error, or a server cannot be reached with `--strict` |
+
 mcp-lock supports stdio servers only.
