@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 from mcp_lock import __version__
-from mcp_lock.config import ConfigError, Server, find_config, load_servers
+from mcp_lock.config import REDACTED, ConfigError, Server, find_config, load_servers
 from mcp_lock.diff import compare_server, format_text
 from mcp_lock.hints import find_hints
 from mcp_lock.lockfile import (
@@ -77,6 +77,12 @@ def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
         entries[server.name] = server_entry(server, tools)
         live[server.name] = entries[server.name]["tools"]
         print(f"{server.name}: {len(tools)} tools")
+        if any(REDACTED in arg for arg in server.fingerprint.get("args", [])):
+            print(
+                f"hint: {server.name}: an argument looks like a secret. The lockfile keeps only "
+                "a hash of it. Move the value to an environment variable and use ${VAR}.",
+                file=sys.stderr,
+            )
 
     if failed:
         print(

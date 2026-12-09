@@ -209,3 +209,17 @@ def test_hints_for_same_tool_on_two_servers(tmp_path, monkeypatch, capsys):
     assert main(["check", "--json"]) == EXIT_OK
     hints = json.loads(capsys.readouterr().out)["hints"]
     assert len(hints) == 3
+
+
+def test_lock_redacts_secret_args(tmp_path, monkeypatch, capsys):
+    server = {"command": sys.executable, "args": [TEST_SERVER, "--token", "s3cret"]}
+    write_config(tmp_path / ".mcp.json", {"test": server})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_OK
+    assert "test: an argument looks like a secret" in capsys.readouterr().err
+    assert "s3cret" not in (tmp_path / "mcp.lock.json").read_text()
+
+    server["args"][-1] = "n3w"
+    write_config(tmp_path / ".mcp.json", {"test": server})
+    assert main(["check"]) == EXIT_CHANGED
+    assert "start command: args[2]" in capsys.readouterr().out
