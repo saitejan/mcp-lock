@@ -109,6 +109,27 @@ def test_repr_hides_secrets(tmp_path, monkeypatch):
     assert "s3cret" not in repr(load_servers(path))
 
 
+def test_fingerprint_keeps_vars_and_env_names_only(tmp_path, monkeypatch):
+    monkeypatch.setenv("TOKEN", "s3cret")
+    path = write(
+        tmp_path / ".mcp.json",
+        {
+            "mcpServers": {
+                "a": {
+                    "command": "run",
+                    "args": ["--key", "${TOKEN}"],
+                    "env": {"Z": "${TOKEN}", "A": "1"},
+                },
+                "b": {"url": "https://x/${TOKEN}", "headers": {"Authorization": "${TOKEN}"}},
+            }
+        },
+    )
+    a, b = load_servers(path)
+    assert a.fingerprint == {"command": "run", "args": ["--key", "${TOKEN}"], "env": ["A", "Z"]}
+    assert b.fingerprint == {"url": "https://x/${TOKEN}", "headers": ["Authorization"]}
+    assert "s3cret" not in repr(a.fingerprint) + repr(b.fingerprint)
+
+
 def test_only(tmp_path):
     path = write(
         tmp_path / ".mcp.json",

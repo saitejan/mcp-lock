@@ -5,3 +5,88 @@ Lock the tool definitions of your MCP servers. Catch changes in CI.
 An MCP server can change its tool names, descriptions or schemas at any time. The agent reads the new text and follows it. Nobody reviews the change.
 
 mcp-lock records each tool in `mcp.lock.json`. When a tool changes, `mcp-lock check` fails and shows the diff.
+
+## Usage
+
+Run `lock` in the directory that has your MCP config:
+
+```sh
+mcp-lock lock
+```
+
+mcp-lock looks for `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` or `claude_desktop_config.json`. Use `--config PATH` to give a different file.
+
+`lock` writes `mcp.lock.json` next to the config. Commit this file.
+
+**Warning:** `lock` starts each server in the config. This runs the server code on your machine. Use `--only NAME` to lock only the servers you trust.
+
+The lockfile keeps the start command, the arguments and the names of the environment variables. It never keeps environment values. It keeps `${VAR}` references as they are in the config.
+
+For each tool, the lockfile keeps the name, description, input schema, annotations and a SHA-256 hash.
+
+`lock --only NAME` updates only those servers. The other servers in the lockfile stay the same.
+
+### Check for changes
+
+Run `check` to compare the live servers with `mcp.lock.json`:
+
+```sh
+mcp-lock check
+```
+
+`check` also starts each server in the config. The warning above applies.
+
+`check` shows the added, removed and changed tools for each server:
+
+```text
+demo: changed
+  + ping
+  ~ add
+    inputSchema.required
+  ~ echo
+      --- locked
+      +++ live
+      @@ -1 +1 @@
+      -Echo the text.
+      +Echo the text back.
+```
+
+A changed description shows as a unified diff. A changed schema or annotation shows as a list of JSON paths. A changed start command shows the names of the changed fields, not their values.
+
+`check` does not start a server that is not in the lockfile. It reports the server as new. Run `mcp-lock lock --only NAME` to add it.
+
+If a server cannot start or does not answer, `check` shows a warning and continues. Use `--strict` to fail in this case.
+
+Use `--json` to get the result as JSON.
+
+`check` exits with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | No change |
+| 1 | Change found |
+| 2 | Error, or a server cannot be reached with `--strict` |
+
+### Hints
+
+mcp-lock shows hints for tools that look risky. A hint is a warning. It does not change the exit code.
+
+mcp-lock looks for:
+
+- Hidden characters: zero-width characters, bidi controls, Unicode tag characters and terminal control characters.
+- Suspicious text: "ignore previous", "do not tell the user", `~/.ssh`, `.env` and "credentials".
+- A tool that names a tool from a different server.
+- The same tool name on more than one server.
+
+mcp-lock looks in the name, the description, the input schema and the annotations of each tool.
+
+`lock` shows hints for all tools. `check` shows hints only for added and changed tools. Both commands show the same tool name on more than one server every time.
+
+```text
+hint: tool 'search' is on more than one server: docs, web
+hint: web/search: hidden character U+200B in description
+```
+
+With `--json`, the hints are in the `hints` list.
+
+mcp-lock supports stdio servers only.
