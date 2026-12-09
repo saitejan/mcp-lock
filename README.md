@@ -67,4 +67,26 @@ Use `--json` to get the result as JSON.
 | 1 | Change found |
 | 2 | Error, or a server cannot be reached with `--strict` |
 
+### Hints
+
+mcp-lock shows hints for tools that look risky. A hint is a warning. It does not change the exit code.
+
+mcp-lock looks for:
+
+- Hidden characters: zero-width characters, bidi controls, Unicode tag characters and terminal control characters.
+- Suspicious text: "ignore previous", "do not tell the user", `~/.ssh`, `.env` and "credentials".
+- A tool that names a tool from a different server.
+- The same tool name on more than one server.
+
+mcp-lock looks in the name, the description, the input schema and the annotations of each tool.
+
+`lock` shows hints for all tools. `check` shows hints only for added and changed tools. Both commands show the same tool name on more than one server every time.
+
+```text
+hint: tool 'search' is on more than one server: docs, web
+hint: web/search: hidden character U+200B in description
+```
+
+With `--json`, the hints are in the `hints` list.
+
 mcp-lock supports stdio servers only.
