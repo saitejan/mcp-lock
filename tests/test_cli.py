@@ -195,3 +195,17 @@ def test_check_invalid_lockfile_entry(tmp_path, monkeypatch, capsys):
     edit_lockfile(lock_path, lambda s: s.update(test={"tools": "x"}))
     assert main(["check"]) == EXIT_ERROR
     assert "invalid entry in lockfile" in capsys.readouterr().err
+
+
+def test_hints_for_same_tool_on_two_servers(tmp_path, monkeypatch, capsys):
+    server = {"command": sys.executable, "args": [TEST_SERVER]}
+    write_config(tmp_path / ".mcp.json", {"a": server, "b": server})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_OK
+    assert "hint: tool 'echo' is on more than one server: a, b" in capsys.readouterr().err
+
+    assert main(["check"]) == EXIT_OK
+    assert "hint: tool 'echo' is on more than one server: a, b" in capsys.readouterr().out
+    assert main(["check", "--json"]) == EXIT_OK
+    hints = json.loads(capsys.readouterr().out)["hints"]
+    assert len(hints) == 3

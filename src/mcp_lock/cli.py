@@ -6,6 +6,7 @@ from pathlib import Path
 from mcp_lock import __version__
 from mcp_lock.config import ConfigError, Server, find_config, load_servers
 from mcp_lock.diff import compare_server, format_text
+from mcp_lock.hints import find_hints
 from mcp_lock.lockfile import (
     LOCKFILE_NAME,
     LockfileError,
@@ -64,6 +65,7 @@ def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
         if keep_others:
             entries = old["servers"]
 
+    live = {}
     failed = False
     for server in servers:
         try:
@@ -73,6 +75,7 @@ def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
             failed = True
             continue
         entries[server.name] = server_entry(server, tools)
+        live[server.name] = entries[server.name]["tools"]
         print(f"{server.name}: {len(tools)} tools")
 
     if failed:
@@ -82,6 +85,8 @@ def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
             file=sys.stderr,
         )
         return EXIT_ERROR
+    for hint in find_hints(live):
+        print(f"hint: {hint}", file=sys.stderr)
     try:
         write_lockfile(lock_path, entries)
     except OSError as exc:
@@ -97,6 +102,7 @@ def check(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> i
     locked = read_lockfile(lock_path)["servers"]
 
     results = []
+    live = {}
     for server in servers:
         if server.name not in locked:
             results.append({"name": server.name, "status": "added"})
@@ -106,18 +112,27 @@ def check(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> i
         except FetchError as exc:
             results.append({"name": server.name, "status": "unreachable", "error": str(exc)})
             continue
-        results.append(
-            compare_server(server.name, locked[server.name], server_entry(server, tools))
-        )
+        entry = server_entry(server, tools)
+        live[server.name] = entry["tools"]
+        results.append(compare_server(server.name, locked[server.name], entry))
     if not args.only:
         names = {server.name for server in servers}
         results += [{"name": n, "status": "removed"} for n in sorted(locked.keys() - names)]
 
     changed = any(r["status"] in ("added", "removed", "changed") for r in results)
+    new = {
+        r["name"]: {*r["added"], *(c["name"] for c in r["changed"])}
+        for r in results
+        if r["name"] in live
+    }
+    hints = find_hints(live, new)
     if args.json:
-        print(json.dumps({"changed": changed, "servers": results}, indent=2, ensure_ascii=False))
+        report = {"changed": changed, "servers": results, "hints": hints}
+        print(json.dumps(report, indent=2, ensure_ascii=False))
     elif results:
         print(format_text(results))
+        for hint in hints:
+            print(f"hint: {hint}")
 
     if args.strict and any(r["status"] == "unreachable" for r in results):
         return EXIT_ERROR
