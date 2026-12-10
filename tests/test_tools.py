@@ -56,3 +56,32 @@ def test_server_exits():
 def test_http_not_supported_yet():
     with pytest.raises(FetchError, match="transport 'http'"):
         fetch_tools(Server(name="test", transport="http", url="https://example.com/mcp"))
+
+
+NOISY = (
+    "import os, sys\n"
+    "for i in range(30): print(f'line {i}', file=sys.stderr)\n"
+    "print('token is', os.environ['TOKEN'], file=sys.stderr)\n"
+    "sys.exit(1)"
+)
+
+
+def test_failure_keeps_last_stderr_lines():
+    server = stdio("-c", NOISY, env={"TOKEN": "s3cret-value", "DEBUG": "1"})
+    with pytest.raises(FetchError) as info:
+        fetch_tools(server, timeout=5)
+    lines = info.value.stderr
+    assert len(lines) == 20
+    assert lines[0] == "line 11"
+    assert lines[-1] == "token is <redacted>"
+    assert "s3cret-value" not in str(info.value)
+
+
+def test_verbose_prints_all_stderr_lines(capsys):
+    with pytest.raises(FetchError) as info:
+        fetch_tools(stdio("-c", NOISY, env={"TOKEN": "s3cret-value"}), timeout=5, verbose=True)
+    assert info.value.stderr == []
+    err = capsys.readouterr().err
+    assert "test | line 0\n" in err
+    assert "test | token is <redacted>\n" in err
+    assert "s3cret-value" not in err
