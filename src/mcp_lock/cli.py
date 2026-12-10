@@ -34,6 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument(
         "--only", nargs="+", metavar="NAME", help="only use these servers from the config"
     )
+    common.add_argument("--verbose", action="store_true", help="show the stderr of each server")
 
     sub.add_parser("lock", parents=[common], help="write mcp.lock.json from the live servers")
     check = sub.add_parser(
@@ -50,28 +51,30 @@ def main(argv: list[str] | None = None) -> int:
         path = Path(args.config) if args.config else find_config(Path.cwd())
         servers = load_servers(path, args.only)
         if args.command == "lock":
-            return lock(path.parent / LOCKFILE_NAME, servers, keep_others=bool(args.only))
+            return lock(path.parent / LOCKFILE_NAME, servers, args)
         return check(path.parent / LOCKFILE_NAME, servers, args)
     except (ConfigError, LockfileError) as exc:
         print(f"mcp-lock: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
 
-def lock(lock_path: Path, servers: list[Server], keep_others: bool) -> int:
+def lock(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> int:
     entries = {}
     if lock_path.exists():
         # read it even when we replace it, so we never overwrite a newer lockfile version
         old = read_lockfile(lock_path)
-        if keep_others:
+        if args.only:
             entries = old["servers"]
 
     live = {}
     failed = False
     for server in servers:
         try:
-            tools = fetch_tools(server)
+            tools = fetch_tools(server, verbose=args.verbose)
         except FetchError as exc:
             print(f"mcp-lock: {exc}", file=sys.stderr)
+            for line in exc.stderr:
+                print(f"  | {line}", file=sys.stderr)
             failed = True
             continue
         entries[server.name] = server_entry(server, tools)
@@ -114,9 +117,16 @@ def check(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> i
             results.append({"name": server.name, "status": "added"})
             continue
         try:
-            tools = fetch_tools(server)
+            tools = fetch_tools(server, verbose=args.verbose)
         except FetchError as exc:
-            results.append({"name": server.name, "status": "unreachable", "error": str(exc)})
+            results.append(
+                {
+                    "name": server.name,
+                    "status": "unreachable",
+                    "error": str(exc),
+                    "stderr": exc.stderr,
+                }
+            )
             continue
         entry = server_entry(server, tools)
         live[server.name] = entry["tools"]

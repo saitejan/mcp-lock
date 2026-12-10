@@ -223,3 +223,33 @@ def test_lock_redacts_secret_args(tmp_path, monkeypatch, capsys):
     write_config(tmp_path / ".mcp.json", {"test": server})
     assert main(["check"]) == EXIT_CHANGED
     assert "start command: args[2]" in capsys.readouterr().out
+
+
+CRASH = ["-c", "import sys; print('boom', file=sys.stderr); sys.exit(1)"]
+
+
+def test_lock_shows_stderr_of_failed_server(tmp_path, monkeypatch, capsys):
+    write_config(tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": CRASH}})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_ERROR
+    assert "\n  | boom\n" in capsys.readouterr().err
+
+
+def test_check_shows_stderr_of_unreachable_server(tmp_path, monkeypatch, capsys):
+    locked_dir(tmp_path, monkeypatch)
+    write_config(tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": CRASH}})
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_OK
+    assert "\n  | boom" in capsys.readouterr().out
+    assert main(["check", "--json"]) == EXIT_OK
+    [server] = json.loads(capsys.readouterr().out)["servers"]
+    assert server["stderr"] == ["boom"]
+
+
+def test_verbose_shows_stderr(tmp_path, monkeypatch, capsys):
+    write_config(tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": CRASH}})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock", "--verbose"]) == EXIT_ERROR
+    err = capsys.readouterr().err
+    assert "test | boom" in err
+    assert "  | boom" not in err
