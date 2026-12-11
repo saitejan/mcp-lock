@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 import re
@@ -20,7 +19,7 @@ SECRET_VALUE = re.compile(
     r"\b(?:sk-|sk_live_|ghp_|gho_|ghs_|github_pat_|xox[abprs]-|glpat-|AKIA)[\w-]{8,}"
 )
 LONG_TOKEN = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[\w+=.-]{32,}")
-REDACTED = "<redacted:"
+REDACTED = "<redacted>"
 
 
 class ConfigError(Exception):
@@ -142,8 +141,8 @@ def expand_vars(text: str, missing: list[str]) -> str:
 
 
 def redact(value: str) -> str:
-    # keep a short hash, so check still sees when the value changes
-    return f"{REDACTED}{hashlib.sha256(value.encode()).hexdigest()[:12]}>"
+    # no hash: an unsalted hash of a weak password can be guessed offline
+    return REDACTED
 
 
 def looks_secret(value: str) -> bool:

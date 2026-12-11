@@ -195,8 +195,7 @@ def test_redact_args():
         "/Users/me/some/path/to/a/long/directory/name",
         redact("d41d8cd98f00b204e9800998ecf8427e"),
     ]
-    assert redact("a") != redact("b")
-    assert redact("a").startswith("<redacted:") and len(redact("a")) == 23
+    assert redact("hunter2") == "<redacted>"
 
 
 def test_fingerprint_redacts_secret_args(tmp_path):

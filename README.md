@@ -67,7 +67,7 @@ mcp-lock lock --config ~/Library/Application\ Support/Claude/claude_desktop_conf
 
 The lockfile keeps the start command, the arguments and the names of the environment variables. It never keeps environment values. It keeps `${VAR}` references as they are in the config.
 
-Some arguments look like secrets. Examples are the value after `--token` or `--api-key`, a known token format such as `ghp_...`, or a long random string. The lockfile keeps a short SHA-256 hash of such a value, not the value. `check` still finds a change to the value. `lock` shows a hint for these arguments. Move the value to an environment variable and use `${VAR}` in the config.
+Some arguments look like secrets. Examples are the value after `--token` or `--api-key`, a known token format such as `ghp_...`, or a long random string. The lockfile keeps `<redacted>` in place of such a value. `check` does not see a change to the value. `lock` shows a hint for these arguments. Move the value to an environment variable and use `${VAR}` in the config.
 
 For each tool, the lockfile keeps the name, description, input schema, annotations and a SHA-256 hash.
 

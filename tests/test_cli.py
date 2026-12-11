@@ -221,8 +221,7 @@ def test_lock_redacts_secret_args(tmp_path, monkeypatch, capsys):
 
     server["args"][-1] = "n3w"
     write_config(tmp_path / ".mcp.json", {"test": server})
-    assert main(["check"]) == EXIT_CHANGED
-    assert "start command: args[2]" in capsys.readouterr().out
+    assert main(["check"]) == EXIT_OK
 
 
 CRASH = ["-c", "import sys; print('boom', file=sys.stderr); sys.exit(1)"]
