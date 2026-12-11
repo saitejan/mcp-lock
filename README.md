@@ -10,12 +10,12 @@ mcp-lock supports stdio servers only.
 
 ## Quick start
 
-Install mcp-lock with `uv` or `pipx`:
+Install the `mcp-lockfile` package with `uv` or `pipx`. It gives you the `mcp-lock` command.
 
 ```sh
-uv tool install mcp-lock
+uv tool install mcp-lockfile
 # or
-pipx install mcp-lock
+pipx install mcp-lockfile
 ```
 
 Go to your project. Lock the servers and commit the lockfile:

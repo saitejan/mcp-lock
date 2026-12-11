@@ -1,5 +1,5 @@
 [project]
-name = "mcp-lock"
+name = "mcp-lockfile"
 version = "0.1.0"
 description = "Lock the tool definitions of your MCP servers and catch changes in CI."
 readme = "README.md"
@@ -24,3 +24,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_lock"]
