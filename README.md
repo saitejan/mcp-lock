@@ -108,7 +108,7 @@ If a server cannot start or does not answer, `check` shows a warning and continu
 
 mcp-lock keeps the stderr output of each server. If a server fails, `lock` and `check` show the last 20 lines under the error. `check --json` puts these lines in the `stderr` field.
 
-Use `--verbose` to show all stderr lines of each server, also when the server works. Each line starts with the server name.
+Use `--verbose` to show all stderr lines of each server, also when the server works. mcp-lock shows each line when the server writes it. Each line starts with the server name.
 
 mcp-lock replaces the values of the server's environment variables with `<redacted>` in this output.
 

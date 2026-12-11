@@ -85,3 +85,24 @@ def test_verbose_prints_all_stderr_lines(capsys):
     assert "test | line 0\n" in err
     assert "test | token is <redacted>\n" in err
     assert "s3cret-value" not in err
+
+
+HANGS = "import sys, time\nprint('starting', file=sys.stderr, flush=True)\ntime.sleep(30)"
+
+
+def test_verbose_prints_while_server_runs(monkeypatch):
+    printed = []
+
+    class Recorder:
+        def write(self, text):
+            printed.append((time.monotonic(), text))
+
+        def flush(self):
+            pass
+
+    monkeypatch.setattr(sys, "stderr", Recorder())
+    with pytest.raises(FetchError):
+        fetch_tools(stdio("-c", HANGS), timeout=2, verbose=True)
+    done = time.monotonic()
+    [(at, _)] = [(at, text) for at, text in printed if text == "test | starting"]
+    assert done - at > 1
