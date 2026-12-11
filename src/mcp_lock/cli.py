@@ -101,7 +101,11 @@ def lock(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> in
     except OSError as exc:
         print(f"mcp-lock: cannot write {lock_path}: {exc.strerror}", file=sys.stderr)
         return EXIT_ERROR
-    print(f"wrote {lock_path}")
+    try:
+        shown = lock_path.relative_to(Path.cwd())
+    except ValueError:
+        shown = lock_path
+    print(f"wrote {shown}")
     return EXIT_OK
 
 
