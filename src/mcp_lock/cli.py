@@ -79,7 +79,7 @@ def lock(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> in
             continue
         entries[server.name] = server_entry(server, tools)
         live[server.name] = entries[server.name]["tools"]
-        print(f"{server.name}: {len(tools)} tools")
+        print(f"{server.name}: {len(tools)} tool{'' if len(tools) == 1 else 's'}")
         if any(REDACTED in arg for arg in server.fingerprint.get("args", [])):
             print(
                 f"hint: {server.name}: an argument looks like a secret. The lockfile keeps only "
