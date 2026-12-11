@@ -6,6 +6,40 @@ An MCP server can change its tool names, descriptions or schemas at any time. Th
 
 mcp-lock records each tool in `mcp.lock.json`. When a tool changes, `mcp-lock check` fails and shows the diff.
 
+mcp-lock supports stdio servers only.
+
+## Quick start
+
+Install mcp-lock with `uv` or `pipx`:
+
+```sh
+uv tool install mcp-lock
+# or
+pipx install mcp-lock
+```
+
+Go to your project. Lock the servers and commit the lockfile:
+
+```sh
+mcp-lock lock
+git add mcp.lock.json
+git commit -m "lock mcp tools"
+```
+
+Run `check` in CI or before you start your agent:
+
+```sh
+mcp-lock check
+```
+
+`check` exits with code 1 if a tool changed. Read the diff. If the change is safe, run `mcp-lock lock` again and commit the new lockfile.
+
+## Risks
+
+- `lock` and `check` start each server in the config. This runs the server code on your machine or CI runner. Use `--only NAME` to start only the servers you trust.
+- A server can see the environment variables that the config gives it. Do not run `check` with secrets that the server must not have.
+- mcp-lock finds changes. It does not tell you if a tool is safe. Read each diff before you lock it again.
+
 ## Usage
 
 Run `lock` in the directory that has your MCP config:
@@ -15,6 +49,17 @@ mcp-lock lock
 ```
 
 mcp-lock looks for `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` or `claude_desktop_config.json`. Use `--config PATH` to give a different file.
+
+mcp-lock looks only in the current directory. To lock Claude Desktop, give the path of its config:
+
+| OS | Path |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+
+```sh
+mcp-lock lock --config ~/Library/Application\ Support/Claude/claude_desktop_config.json
+```
 
 `lock` writes `mcp.lock.json` next to the config. Commit this file.
 
@@ -98,5 +143,3 @@ hint: web/search: hidden character U+200B in description
 ```
 
 With `--json`, the hints are in the `hints` list.
-
-mcp-lock supports stdio servers only.
