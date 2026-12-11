@@ -48,7 +48,9 @@ def test_lock(tmp_path, monkeypatch, capsys):
     write_config(tmp_path / ".mcp.json", {"test": server})
     monkeypatch.chdir(tmp_path)
     assert main(["lock"]) == EXIT_OK
-    assert "test: 3 tools" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "test: 3 tools" in out
+    assert "wrote mcp.lock.json" in out
 
     text = (tmp_path / "mcp.lock.json").read_text()
     assert "s3cret" not in text
