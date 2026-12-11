@@ -81,6 +81,7 @@ def format_text(results: list[dict]) -> str:
             lines.append(f"{name}: in the lockfile, not in the config")
         elif status == "unreachable":
             lines.append(f"warning: {r['error']}")
+            lines += [f"  | {line}" for line in r.get("stderr", [])]
         elif status == "unchanged":
             lines.append(f"{name}: no change")
         else:

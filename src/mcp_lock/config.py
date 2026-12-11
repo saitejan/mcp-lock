@@ -14,6 +14,13 @@ CONFIG_FILES = (
 # ${VAR}, ${VAR:-default} and the VS Code form ${env:VAR}
 VAR_PATTERN = re.compile(r"\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
+SECRET_FLAG = re.compile(r"--?[\w-]*(?:token|key|secret|password|passwd)", re.IGNORECASE)
+SECRET_VALUE = re.compile(
+    r"\b(?:sk-|sk_live_|ghp_|gho_|ghs_|github_pat_|xox[abprs]-|glpat-|AKIA)[\w-]{8,}"
+)
+LONG_TOKEN = re.compile(r"(?=.*[A-Za-z])(?=.*\d)[\w+=.-]{32,}")
+REDACTED = "<redacted>"
+
 
 class ConfigError(Exception):
     pass
@@ -97,11 +104,12 @@ def parse_server(name: str, entry: object) -> Server:
     if transport == "streamable-http":
         transport = "http"
 
+    expanded_args = [expand(a) for a in args]
     env = expand_map("env")
     headers = expand_map("headers")
     # Keep ${VAR} unexpanded so the lockfile is the same on every machine and holds no secrets.
     if transport == "stdio":
-        fingerprint = {"command": command, "args": args, "env": sorted(env)}
+        fingerprint = {"command": command, "args": redact_args(args), "env": sorted(env)}
     else:
         fingerprint = {"url": url, "headers": sorted(headers)}
 
@@ -109,7 +117,7 @@ def parse_server(name: str, entry: object) -> Server:
         name=name,
         transport=transport,
         command=expand(command) if command is not None else None,
-        args=[expand(a) for a in args],
+        args=expanded_args,
         env=env,
         url=expand(url) if url is not None else None,
         headers=headers,
@@ -130,3 +138,29 @@ def expand_vars(text: str, missing: list[str]) -> str:
         return value
 
     return VAR_PATTERN.sub(replace, text)
+
+
+def redact(value: str) -> str:
+    # no hash: an unsalted hash of a weak password can be guessed offline
+    return REDACTED
+
+
+def looks_secret(value: str) -> bool:
+    if "${" in value:
+        return False
+    return bool(SECRET_VALUE.search(value) or LONG_TOKEN.fullmatch(value))
+
+
+def redact_args(args: list[str]) -> list[str]:
+    redacted = []
+    after_flag = False
+    for arg in args:
+        flag, eq, value = arg.partition("=")
+        if eq and value and "${" not in value and SECRET_FLAG.fullmatch(flag):
+            redacted.append(f"{flag}={redact(value)}")
+        elif (after_flag and not arg.startswith("-") and "${" not in arg) or looks_secret(arg):
+            redacted.append(redact(arg))
+        else:
+            redacted.append(arg)
+        after_flag = SECRET_FLAG.fullmatch(arg) is not None
+    return redacted

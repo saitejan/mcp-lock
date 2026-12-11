@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from mcp_lock.config import ConfigError, find_config, load_servers
+from mcp_lock.config import ConfigError, find_config, load_servers, redact, redact_args
 
 
 def write(path, data):
@@ -163,3 +163,46 @@ def test_bad_config(tmp_path, content, message):
 def test_unreadable_config(tmp_path):
     with pytest.raises(ConfigError, match="cannot read"):
         load_servers(tmp_path / "missing.json")
+
+
+def test_redact_args():
+    token = "ghp_" + "a1" * 18
+    args = [
+        "server.js",
+        "--api-key",
+        "plain-value",
+        "--password=hunter2",
+        "--token",
+        "${TOKEN}",
+        "--key=${KEY}",
+        token,
+        "--secret",
+        "--verbose",
+        "/Users/me/some/path/to/a/long/directory/name",
+        "d41d8cd98f00b204e9800998ecf8427e",
+    ]
+    assert redact_args(args) == [
+        "server.js",
+        "--api-key",
+        redact("plain-value"),
+        f"--password={redact('hunter2')}",
+        "--token",
+        "${TOKEN}",
+        "--key=${KEY}",
+        redact(token),
+        "--secret",
+        "--verbose",
+        "/Users/me/some/path/to/a/long/directory/name",
+        redact("d41d8cd98f00b204e9800998ecf8427e"),
+    ]
+    assert redact("hunter2") == "<redacted>"
+
+
+def test_fingerprint_redacts_secret_args(tmp_path):
+    path = write(
+        tmp_path / ".mcp.json",
+        {"mcpServers": {"a": {"command": "run", "args": ["--token", "s3cret"]}}},
+    )
+    [server] = load_servers(path)
+    assert server.args == ["--token", "s3cret"]
+    assert server.fingerprint["args"] == ["--token", redact("s3cret")]

@@ -209,3 +209,46 @@ def test_hints_for_same_tool_on_two_servers(tmp_path, monkeypatch, capsys):
     assert main(["check", "--json"]) == EXIT_OK
     hints = json.loads(capsys.readouterr().out)["hints"]
     assert len(hints) == 3
+
+
+def test_lock_redacts_secret_args(tmp_path, monkeypatch, capsys):
+    server = {"command": sys.executable, "args": [TEST_SERVER, "--token", "s3cret"]}
+    write_config(tmp_path / ".mcp.json", {"test": server})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_OK
+    assert "test: an argument looks like a secret" in capsys.readouterr().err
+    assert "s3cret" not in (tmp_path / "mcp.lock.json").read_text()
+
+    server["args"][-1] = "n3w"
+    write_config(tmp_path / ".mcp.json", {"test": server})
+    assert main(["check"]) == EXIT_OK
+
+
+CRASH = ["-c", "import sys; print('boom', file=sys.stderr); sys.exit(1)"]
+
+
+def test_lock_shows_stderr_of_failed_server(tmp_path, monkeypatch, capsys):
+    write_config(tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": CRASH}})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_ERROR
+    assert "\n  | boom\n" in capsys.readouterr().err
+
+
+def test_check_shows_stderr_of_unreachable_server(tmp_path, monkeypatch, capsys):
+    locked_dir(tmp_path, monkeypatch)
+    write_config(tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": CRASH}})
+    capsys.readouterr()
+    assert main(["check"]) == EXIT_OK
+    assert "\n  | boom" in capsys.readouterr().out
+    assert main(["check", "--json"]) == EXIT_OK
+    [server] = json.loads(capsys.readouterr().out)["servers"]
+    assert server["stderr"] == ["boom"]
+
+
+def test_verbose_shows_stderr(tmp_path, monkeypatch, capsys):
+    write_config(tmp_path / ".mcp.json", {"test": {"command": sys.executable, "args": CRASH}})
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock", "--verbose"]) == EXIT_ERROR
+    err = capsys.readouterr().err
+    assert "test | boom" in err
+    assert "  | boom" not in err

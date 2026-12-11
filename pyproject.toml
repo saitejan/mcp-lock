@@ -1,6 +1,6 @@
 [project]
 name = "mcp-lock"
-version = "0.0.1"
+version = "0.1.0"
 description = "Lock the tool definitions of your MCP servers and catch changes in CI."
 readme = "README.md"
 license = "MIT"
