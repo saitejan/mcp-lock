@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "notes": {
+      "command": "uv",
+      "args": ["run", "--no-project", "--with", "mcp>=2", "server.py"]
+    }
+  }
+}
