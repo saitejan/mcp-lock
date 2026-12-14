@@ -2,7 +2,14 @@ import json
 
 import pytest
 
-from mcp_lock.config import ConfigError, find_config, load_servers, redact, redact_args
+from mcp_lock.config import (
+    ConfigError,
+    find_config,
+    load_servers,
+    redact,
+    redact_args,
+    redact_url,
+)
 
 
 def write(path, data):
@@ -206,3 +213,25 @@ def test_fingerprint_redacts_secret_args(tmp_path):
     [server] = load_servers(path)
     assert server.args == ["--token", "s3cret"]
     assert server.fingerprint["args"] == ["--token", redact("s3cret")]
+
+
+def test_redact_url():
+    token = "ghp_" + "a" * 36
+    assert redact_url("https://x/mcp") == "https://x/mcp"
+    assert (
+        redact_url("https://x/mcp?api_key=abc&page=2") == "https://x/mcp?api_key=<redacted>&page=2"
+    )
+    assert redact_url(f"https://x/mcp?t={token}&flag") == "https://x/mcp?t=<redacted>&flag"
+    assert redact_url("https://x/mcp?token=${TOKEN}") == "https://x/mcp?token=${TOKEN}"
+    assert redact_url("https://bob:hunter2@x/mcp") == "https://bob:<redacted>@x/mcp"
+    assert redact_url("https://bob:${PASS}@x/mcp") == "https://bob:${PASS}@x/mcp"
+
+
+def test_fingerprint_redacts_secret_url(tmp_path):
+    path = write(
+        tmp_path / ".mcp.json",
+        {"mcpServers": {"a": {"url": "https://x/mcp?key=s3cret"}}},
+    )
+    [server] = load_servers(path)
+    assert server.url == "https://x/mcp?key=s3cret"
+    assert server.fingerprint["url"] == "https://x/mcp?key=<redacted>"

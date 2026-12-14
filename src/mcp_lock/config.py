@@ -14,7 +14,9 @@ CONFIG_FILES = (
 # ${VAR}, ${VAR:-default} and the VS Code form ${env:VAR}
 VAR_PATTERN = re.compile(r"\$\{(?:env:)?([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
-SECRET_FLAG = re.compile(r"--?[\w-]*(?:token|key|secret|password|passwd)", re.IGNORECASE)
+SECRET_NAME = r"[\w-]*(?:token|key|secret|password|passwd)"
+SECRET_FLAG = re.compile(rf"--?{SECRET_NAME}", re.IGNORECASE)
+SECRET_PARAM = re.compile(SECRET_NAME, re.IGNORECASE)
 SECRET_VALUE = re.compile(
     r"\b(?:sk-|sk_live_|ghp_|gho_|ghs_|github_pat_|xox[abprs]-|glpat-|AKIA)[\w-]{8,}"
 )
@@ -111,7 +113,7 @@ def parse_server(name: str, entry: object) -> Server:
     if transport == "stdio":
         fingerprint = {"command": command, "args": redact_args(args), "env": sorted(env)}
     else:
-        fingerprint = {"url": url, "headers": sorted(headers)}
+        fingerprint = {"url": redact_url(url), "headers": sorted(headers)}
 
     return Server(
         name=name,
@@ -164,3 +166,19 @@ def redact_args(args: list[str]) -> list[str]:
             redacted.append(arg)
         after_flag = SECRET_FLAG.fullmatch(arg) is not None
     return redacted
+
+
+def redact_url(url: str) -> str:
+    base, q, query = url.partition("?")
+    scheme, sep, rest = base.partition("://")
+    userinfo, at, host = rest.rpartition("@")
+    user, colon, password = userinfo.partition(":")
+    if password and "${" not in password:
+        base = f"{scheme}{sep}{user}:{redact(password)}@{host}"
+    params = []
+    for param in query.split("&") if query else []:
+        name, eq, value = param.partition("=")
+        if value and "${" not in value and (SECRET_PARAM.fullmatch(name) or looks_secret(value)):
+            param = f"{name}={redact(value)}"
+        params.append(param)
+    return base + q + "&".join(params)
