@@ -218,7 +218,7 @@ def test_lock_redacts_secret_args(tmp_path, monkeypatch, capsys):
     write_config(tmp_path / ".mcp.json", {"test": server})
     monkeypatch.chdir(tmp_path)
     assert main(["lock"]) == EXIT_OK
-    assert "test: an argument looks like a secret" in capsys.readouterr().err
+    assert "test: an argument or URL looks like it holds a secret" in capsys.readouterr().err
     assert "s3cret" not in (tmp_path / "mcp.lock.json").read_text()
 
     server["args"][-1] = "n3w"
@@ -254,3 +254,27 @@ def test_verbose_shows_stderr(tmp_path, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "test | boom" in err
     assert "  | boom" not in err
+
+
+def test_lock_and_check_http_server(auth_url, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("TOKEN", "t0ken-value")
+    servers = {
+        "remote": {"url": auth_url, "headers": {"Authorization": "Bearer ${TOKEN}"}},
+        "oauth": {"type": "http", "url": auth_url},
+    }
+    write_config(tmp_path / ".mcp.json", servers)
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock"]) == EXIT_OK
+    captured = capsys.readouterr()
+    assert "remote: 3 tools" in captured.out
+    assert "warning: server 'oauth': needs OAuth" in captured.err
+
+    locked = json.loads((tmp_path / "mcp.lock.json").read_text())["servers"]
+    assert list(locked) == ["remote"]
+    assert locked["remote"]["headers"] == ["Authorization"]
+    assert "t0ken-value" not in json.dumps(locked)
+
+    assert main(["check", "--strict"]) == EXIT_OK
+    out = capsys.readouterr().out
+    assert "remote: no change" in out
+    assert "warning: server 'oauth': needs OAuth" in out

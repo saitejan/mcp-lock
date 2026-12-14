@@ -14,7 +14,7 @@ from mcp_lock.lockfile import (
     server_entry,
     write_lockfile,
 )
-from mcp_lock.tools import FetchError, fetch_tools
+from mcp_lock.tools import AuthRequired, FetchError, fetch_tools
 
 EXIT_OK = 0
 EXIT_CHANGED = 1
@@ -71,6 +71,9 @@ def lock(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> in
     for server in servers:
         try:
             tools = fetch_tools(server, verbose=args.verbose)
+        except AuthRequired as exc:
+            print(f"warning: {exc}", file=sys.stderr)
+            continue
         except FetchError as exc:
             print(f"mcp-lock: {exc}", file=sys.stderr)
             for line in exc.stderr:
@@ -80,10 +83,11 @@ def lock(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> in
         entries[server.name] = server_entry(server, tools)
         live[server.name] = entries[server.name]["tools"]
         print(f"{server.name}: {len(tools)} tool{'' if len(tools) == 1 else 's'}")
-        if any(REDACTED in arg for arg in server.fingerprint.get("args", [])):
+        if REDACTED in json.dumps(server.fingerprint):
             print(
-                f"hint: {server.name}: an argument looks like a secret. The lockfile keeps only "
-                "a hash of it. Move the value to an environment variable and use ${VAR}.",
+                f"hint: {server.name}: an argument or URL looks like it holds a secret. The "
+                "lockfile does not keep it. Move the value to an environment variable and use "
+                "${VAR}.",
                 file=sys.stderr,
             )
 
@@ -118,7 +122,7 @@ def check(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> i
     live = {}
     for server in servers:
         if server.name not in locked:
-            results.append({"name": server.name, "status": "added"})
+            results.append(added_or_skipped(server, args.verbose))
             continue
         try:
             tools = fetch_tools(server, verbose=args.verbose)
@@ -157,3 +161,15 @@ def check(lock_path: Path, servers: list[Server], args: argparse.Namespace) -> i
     if args.strict and any(r["status"] == "unreachable" for r in results):
         return EXIT_ERROR
     return EXIT_CHANGED if changed else EXIT_OK
+
+
+def added_or_skipped(server: Server, verbose: bool) -> dict:
+    # lock leaves OAuth servers out, so they must not show up as new on every check
+    if server.transport == "http":
+        try:
+            fetch_tools(server, verbose=verbose)
+        except AuthRequired as exc:
+            return {"name": server.name, "status": "skipped", "error": str(exc)}
+        except FetchError:
+            pass
+    return {"name": server.name, "status": "added"}

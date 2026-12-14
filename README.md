@@ -8,7 +8,7 @@ An MCP server can change its tool names, descriptions or schemas at any time. Th
 
 mcp-lock records each tool in `mcp.lock.json`. When a tool changes, `mcp-lock check` fails and shows the diff.
 
-mcp-lock supports stdio servers only.
+mcp-lock supports stdio servers and streamable HTTP servers with static headers. It skips servers that need OAuth.
 
 mcp-lock reads the MCP config that your client already uses (Claude Code, Claude Desktop, Cursor, VS Code). It locks all servers in that config with one command. Other tools, such as [mcplock](https://github.com/yash161004/mcplock), check one server command at a time.
 
@@ -107,7 +107,9 @@ mcp-lock lock --config ~/Library/Application\ Support/Claude/claude_desktop_conf
 
 The lockfile keeps the start command, the arguments and the names of the environment variables. It never keeps environment values. It keeps `${VAR}` references as they are in the config.
 
-Some arguments look like secrets. Examples are the value after `--token` or `--api-key`, a known token format such as `ghp_...`, or a long random string. The lockfile keeps `<redacted>` in place of such a value. `check` does not see a change to the value. `lock` shows a hint for these arguments. Move the value to an environment variable and use `${VAR}` in the config.
+For an HTTP server, the lockfile keeps the URL and the header names. It never keeps header values.
+
+Some arguments look like secrets. Examples are the value after `--token` or `--api-key`, a known token format such as `ghp_...`, or a long random string. The lockfile keeps `<redacted>` in place of such a value. The same applies to a password in a URL and to URL query values such as `?api_key=...`. `check` does not see a change to the value. `lock` shows a hint for these values. Move the value to an environment variable and use `${VAR}` in the config.
 
 For each tool, the lockfile keeps the name, description, input schema, annotations and a SHA-256 hash.
 
@@ -140,9 +142,15 @@ demo: changed
 
 A changed description shows as a unified diff. A changed schema or annotation shows as a list of JSON paths. A changed start command shows the names of the changed fields, not their values.
 
-`check` does not start a server that is not in the lockfile. It reports the server as new. Run `mcp-lock lock --only NAME` to add it.
+`check` does not start a server that is not in the lockfile. It reports the server as new. Run `mcp-lock lock --only NAME` to add it. For a new HTTP server, `check` connects once to see if the server needs OAuth.
 
 If a server cannot start or does not answer, `check` shows a warning and continues. Use `--strict` to fail in this case.
+
+### OAuth servers
+
+mcp-lock does not support OAuth. An HTTP server that answers 401 and has no `Authorization` header in the config needs OAuth. `lock` and `check` skip this server and show a warning. The lockfile does not contain it. `--strict` does not fail for it.
+
+An HTTP server that answers 401 when the config has an `Authorization` header has a wrong token. mcp-lock shows this as an error.
 
 ### Server output
 
@@ -150,7 +158,7 @@ mcp-lock keeps the stderr output of each server. If a server fails, `lock` and `
 
 Use `--verbose` to show all stderr lines of each server, also when the server works. mcp-lock shows each line when the server writes it. Each line starts with the server name.
 
-mcp-lock replaces the values of the server's environment variables with `<redacted>` in this output.
+mcp-lock replaces the values of the server's environment variables and headers with `<redacted>` in this output and in error messages.
 
 Use `--json` to get the result as JSON.
 
