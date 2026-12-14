@@ -1,9 +1,11 @@
 import sys
 
 import anyio
+import uvicorn
 from mcp import types
 from mcp.server.lowlevel import Server
 from mcp.server.stdio import stdio_server
+from starlette.responses import PlainTextResponse
 
 TOOLS = [
     types.Tool(
@@ -39,4 +41,20 @@ async def main() -> None:
         await server.run(read, write, server.create_initialization_options())
 
 
-anyio.run(main)
+def serve_http(port: int, token: str | None) -> None:
+    app = Server("test", on_list_tools=list_tools).streamable_http_app()
+
+    async def check_token(scope, receive, send):
+        headers = dict(scope.get("headers", []))
+        if scope["type"] == "http" and headers.get(b"authorization") != f"Bearer {token}".encode():
+            await PlainTextResponse("unauthorized", 401)(scope, receive, send)
+        else:
+            await app(scope, receive, send)
+
+    uvicorn.run(check_token if token else app, port=port, log_level="warning")
+
+
+if mode == "http":
+    serve_http(int(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else None)
+else:
+    anyio.run(main)
