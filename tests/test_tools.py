@@ -1,3 +1,5 @@
+import socket
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -5,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from mcp_lock.config import Server
-from mcp_lock.tools import FetchError, fetch_tools
+from mcp_lock.tools import AuthRequired, FetchError, fetch_tools
 
 TEST_SERVER = str(Path(__file__).parent / "server.py")
 
@@ -53,9 +55,9 @@ def test_server_exits():
         fetch_tools(stdio("-c", "pass"), timeout=5)
 
 
-def test_http_not_supported_yet():
-    with pytest.raises(FetchError, match="transport 'http'"):
-        fetch_tools(Server(name="test", transport="http", url="https://example.com/mcp"))
+def test_unknown_transport():
+    with pytest.raises(FetchError, match="transport 'sse'"):
+        fetch_tools(Server(name="test", transport="sse", url="https://example.com/sse"))
 
 
 NOISY = (
@@ -106,3 +108,70 @@ def test_verbose_prints_while_server_runs(monkeypatch):
     done = time.monotonic()
     [(at, _)] = [(at, text) for at, text in printed if text == "test | starting"]
     assert done - at > 1
+
+
+def start_http_server(*args) -> tuple[subprocess.Popen, str]:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, TEST_SERVER, "http", str(port), *args])
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            return proc, f"http://127.0.0.1:{port}/mcp"
+        except OSError:
+            time.sleep(0.1)
+    proc.kill()
+    raise RuntimeError("test http server did not start")
+
+
+@pytest.fixture(scope="module")
+def http_url():
+    proc, url = start_http_server()
+    yield url
+    proc.kill()
+
+
+@pytest.fixture(scope="module")
+def auth_url():
+    proc, url = start_http_server("t0ken-value")
+    yield url
+    proc.kill()
+
+
+def http(url, **kwargs):
+    return Server(name="test", transport="http", url=url, **kwargs)
+
+
+def test_http_follows_cursor(http_url):
+    tools = fetch_tools(http(http_url))
+    assert [t["name"] for t in tools] == ["add", "echo", "ping"]
+
+
+def test_http_sends_static_headers(auth_url):
+    server = http(auth_url, headers={"Authorization": "Bearer t0ken-value"})
+    assert len(fetch_tools(server)) == 3
+
+
+def test_http_without_token_needs_oauth(auth_url):
+    with pytest.raises(AuthRequired, match="needs OAuth"):
+        fetch_tools(http(auth_url))
+
+
+def test_http_wrong_token_is_an_error(auth_url):
+    server = http(auth_url, headers={"Authorization": "Bearer wr0ng-value"})
+    with pytest.raises(FetchError) as info:
+        fetch_tools(server, timeout=5)
+    assert not isinstance(info.value, AuthRequired)
+    assert "wr0ng-value" not in str(info.value)
+
+
+def test_http_error_hides_url_secret():
+    server = http(
+        "http://127.0.0.1:1/mcp?key=s3cret-value",
+        fingerprint={"url": "http://127.0.0.1:1/mcp?key=<redacted>"},
+    )
+    with pytest.raises(FetchError) as info:
+        fetch_tools(server, timeout=5)
+    assert "s3cret-value" not in str(info.value)
