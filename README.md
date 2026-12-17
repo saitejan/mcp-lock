@@ -74,6 +74,22 @@ Add a step to your GitHub Actions workflow:
 
 The runner must be able to start your servers. For example, a server that uses `npx` needs Node.js on the runner.
 
+## Use with pre-commit
+
+Add the `mcp-lock-check` hook to your `.pre-commit-config.yaml`:
+
+```yaml
+repos:
+  - repo: https://github.com/saitejan/mcp-lock
+    rev: v0.3.0
+    hooks:
+      - id: mcp-lock-check
+```
+
+The hook runs `mcp-lock check` when a commit changes `mcp.lock.json` or an MCP config. It does not run for other commits. A server can change its tools without a commit, so run `check` in CI too.
+
+**Warning:** The hook starts each server in the config. This runs the server code on your machine.
+
 ## Risks
 
 - `lock` and `check` start each server in the config. This runs the server code on your machine or CI runner. Use `--only NAME` to start only the servers you trust.
