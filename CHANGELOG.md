@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-17)
 
 - Add the `mcp-lock-check` hook for pre-commit.
 
