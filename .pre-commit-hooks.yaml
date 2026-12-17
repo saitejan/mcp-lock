@@ -1,0 +1,7 @@
+- id: mcp-lock-check
+  name: mcp-lock check
+  description: Compare the live MCP servers with mcp.lock.json.
+  entry: mcp-lock check
+  language: python
+  pass_filenames: false
+  files: (^|/)(mcp\.lock\.json|\.mcp\.json|\.cursor/mcp\.json|\.vscode/mcp\.json|claude_desktop_config\.json)$

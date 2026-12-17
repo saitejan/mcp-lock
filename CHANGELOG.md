@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add the `mcp-lock-check` hook for pre-commit.
+
 ## 0.2.0 (2026-12-14)
 
 - Fetch tools from streamable HTTP servers. The config can give static headers.
