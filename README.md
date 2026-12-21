@@ -74,6 +74,8 @@ Add a step to your GitHub Actions workflow:
 
 The runner must be able to start your servers. For example, a server that uses `npx` needs Node.js on the runner.
 
+Some servers put values from the machine into their tools. For example, `mcp-server-time` puts the local time zone into its input schema. Your laptop and the runner then give different tools, and `check` fails in CI. Set these values in the config, for example `"args": ["--local-timezone", "UTC"]`. Use relative paths in `args`, because the lockfile keeps the args as written.
+
 ## Use with pre-commit
 
 Add the `mcp-lock-check` hook to your `.pre-commit-config.yaml`:
