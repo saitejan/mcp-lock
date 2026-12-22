@@ -67,6 +67,7 @@ def test_write_is_stable(tmp_path):
     )
     assert path.read_text() == first
     assert first.endswith("}\n")
+    assert b"\r" not in path.read_bytes()
     assert "s3cret" not in first
     assert list(json.loads(first)["servers"]) == ["a", "b"]
     assert read_lockfile(path)["lockfileVersion"] == 1
