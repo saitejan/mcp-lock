@@ -56,5 +56,5 @@ def write_lockfile(path: Path, servers: dict[str, dict]) -> None:
     data = {"lockfileVersion": LOCKFILE_VERSION, "servers": servers}
     text = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
     os.replace(tmp, path)
