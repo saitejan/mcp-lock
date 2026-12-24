@@ -5,6 +5,13 @@ description = "Lock the tool definitions of your MCP servers and catch changes i
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
 dependencies = [
     "mcp>=2.0",
 ]

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Write the lockfile with LF line endings on every OS. Before, a lockfile written on Windows had CRLF line endings.
+- Support Python 3.14. CI now tests on Python 3.14 and on Windows.
+
 ## 0.3.0 (2026-12-17)
 
 - Add the `mcp-lock-check` hook for pre-commit.
