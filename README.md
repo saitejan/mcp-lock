@@ -1,5 +1,7 @@
 # mcp-lock
 
+[![PyPI](https://img.shields.io/pypi/v/mcp-lockfile)](https://pypi.org/project/mcp-lockfile/) [![CI](https://github.com/saitejan/mcp-lock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/saitejan/mcp-lock/actions/workflows/ci.yml) [![Python](https://img.shields.io/pypi/pyversions/mcp-lockfile)](https://pypi.org/project/mcp-lockfile/)
+
 Lock the tool definitions of your MCP servers. Catch changes in CI.
 
 ![mcp-lock locks a server, the server changes a tool description, check shows the diff](docs/demo.gif)
