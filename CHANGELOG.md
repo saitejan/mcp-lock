@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-29)
 
 - Write the lockfile with LF line endings on every OS. Before, a lockfile written on Windows had CRLF line endings.
 - Support Python 3.14. CI now tests on Python 3.14 and on Windows.
